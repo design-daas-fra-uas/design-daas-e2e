@@ -146,7 +146,7 @@ test.describe('endpoint groups', () => {
   test('edits the group: new description, one endpoint less', async ({ page }) => {
     await openTab(page, t.groupsTab);
     await page.getByRole('searchbox').fill(name);
-    await expect(page.getByText(/^1 of \d+$/)).toBeVisible();
+    await expect(page.getByText(/^1 of \d+$/).filter({ visible: true })).toBeVisible();
     await page.getByRole('button', { name: `Edit: ${name}` }).click();
     const modal = dialog(page, t.editGroup);
     await expect(modal.getByLabel('Name', { exact: true })).toHaveValue(name);

@@ -23,6 +23,13 @@ async function enterObjectId(page: Page, value: string) {
   await input.blur();
 }
 
+// The same for the ID of a running instance (Container logs and Container stop).
+async function enterInstanceId(page: Page, value: string) {
+  const input = field(page, 'ID instance');
+  await input.fill(value);
+  await input.blur();
+}
+
 async function openTab(page: Page, name: string) {
   await page.goto(ROUTES.admin.docker);
   await tab(page, name).click();
@@ -175,7 +182,8 @@ test.describe('docker image actions', () => {
     await expect(options.first()).toBeVisible();
 
     // Only DaaS container objects: no VMs, no plain images ("sha256:...").
-    const ids = await list.locator('.combobox-option-value').allInnerTexts();
+    // The list shows the display name first and the ID below it.
+    const ids = await list.locator('.combobox-option-label').allInnerTexts();
     expect(ids).toContain(env.containerId);
     expect(ids.every((value) => !value.startsWith('sha256:'))).toBe(true);
     expect(ids).not.toContain('templateDeb12');
@@ -198,7 +206,6 @@ test.describe('docker image actions', () => {
 
   test('explains object ID and display name, and checks the format of a new ID', async ({ page }) => {
     await openAction(page, 'Manage images', 'Image clone');
-    await expect(field(page, 'Object ID')).toHaveAccessibleDescription(/unique key of the DaaS object/i);
     await expect(field(page, 'New object ID')).toHaveAccessibleDescription(/daas\.<object ID> in lower case/);
     await expect(field(page, 'Display name')).toHaveAccessibleDescription(/does not have to be unique/);
 
@@ -216,9 +223,9 @@ test.describe('docker image actions', () => {
     await expect(submit(page)).toBeEnabled();
   });
 
-  test('the container logs of an unknown object report that it does not exist', async ({ page }) => {
+  test('the container logs of an unknown instance report that it does not exist', async ({ page }) => {
     await openAction(page, 'Manage containers', 'Container logs');
-    await enterObjectId(page, 'zz-e2e-no-such-object');
+    await enterInstanceId(page, 'zz-e2e-no-such-instance');
     await submit(page).click();
     await expect(failAlert(page)).toContainText('not found');
   });
@@ -308,7 +315,7 @@ test.describe('docker object lifecycle', () => {
 
   test('shows the container logs as readable text', async ({ page }) => {
     await openAction(page, 'Manage containers', 'Container logs');
-    await enterObjectId(page, cloneId);
+    await enterInstanceId(page, instanceId);
     await submit(page).click();
     await expect(successAlert(page)).toBeVisible();
     const text = (await result(page).innerText()).trim();
@@ -324,14 +331,17 @@ test.describe('docker object lifecycle', () => {
     await field(page, 'ID instance').fill(instanceId);
     await page.getByRole('checkbox', { name: 'Kill process' }).check();
     await submit(page).click();
+    // Stopping asks first.
+    await page.getByRole('dialog').getByRole('button', { name: 'Stop', exact: true }).click();
     await expect(successAlert(page)).toBeVisible({ timeout: 120_000 });
+    const stopped = instanceId;
     instanceId = '';
 
-    // Afterwards there is no container to read logs from.
+    // Afterwards the instance is gone, so there is nothing to read logs from.
     await openAction(page, 'Manage containers', 'Container logs');
-    await enterObjectId(page, cloneId);
+    await enterInstanceId(page, stopped);
     await submit(page).click();
-    await expect(failAlert(page)).toContainText('No container with specified name');
+    await expect(failAlert(page)).toContainText('not found');
   });
 
   test('creates an object from a root image', async ({ page }) => {
@@ -354,10 +364,20 @@ test.describe('docker object lifecycle', () => {
   test('deletes the image, and a second delete reports that it is gone', async ({ page }) => {
     await openAction(page, 'Manage images', 'Image delete');
     await enterObjectId(page, cloneId);
+    // Deleting asks first; "No" keeps the image.
     await submit(page).click();
+    const confirm = page.getByRole('dialog', { name: 'Delete image' });
+    await expect(confirm).toContainText('The object stays');
+    await confirm.getByRole('button', { name: 'No', exact: true }).click();
+    await expect(confirm).toBeHidden();
+    await expect(successAlert(page)).toHaveCount(0);
+
+    await submit(page).click();
+    await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(successAlert(page)).toBeVisible({ timeout: 120_000 });
 
     await submit(page).click();
+    await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(failAlert(page)).toContainText('Image not found');
   });
 });

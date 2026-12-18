@@ -206,14 +206,17 @@ test.describe('limit of the e2e user', () => {
     await expect(modal.locator('#limit-dsk_max-unlimited')).toBeChecked();
   });
 
-  test('removing the limit gives the user the default limit', async ({ page }) => {
+  test('removing the limit puts the user back on the default limit', async ({ page }) => {
     await page.goto(ROUTES.admin.limitation);
     await page.getByRole('button', { name: `${t.remove} ${user.name}` }).click();
     const confirm = dialog(page, t.remove);
     await expect(confirm).toContainText(`Remove the limit of "${user.name}"?`);
     await confirm.getByRole('button', { name: en.delete, exact: true }).click();
     await expect(confirm).toBeHidden();
-    await expect(row(page)).toHaveCount(0);
+    // Every user stays in the table: now with the default values and a "Default" badge.
+    await expect(row(page)).toHaveCount(1);
+    await expect(row(page).getByText('Default', { exact: true })).toBeVisible();
+    await expect(row(page).getByRole('button', { name: `${t.remove} ${user.name}` })).toBeDisabled();
 
     const quota = await userQuota(userContext);
     expect(quota.source).toBe(en.quota.sourceFallback);

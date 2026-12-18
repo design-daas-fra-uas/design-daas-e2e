@@ -11,7 +11,13 @@ for (const role of ['user', 'admin'] as Role[]) {
 
     test('login stores a session and logout ends it', async ({ page }) => {
       await login(page, role, env.accounts[role]);
-      expect(await page.evaluate(() => localStorage.getItem('role'))).toBe(role);
+      // The app stores only the tokens; the role is the `scope` claim of the access token.
+      const scopes = await page.evaluate(() => {
+        const token = (localStorage.getItem('userToken') ?? '').replace(/^\S+\s+/, '');
+        const base64 = (token.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/');
+        return String(JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='))).scope ?? '').split(' ');
+      });
+      expect(scopes).toContain(role);
 
       // A logged-in user opening the login page is sent to the dashboard.
       await page.goto(ROUTES.login);
